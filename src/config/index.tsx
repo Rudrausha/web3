@@ -12,7 +12,7 @@ if (!projectId) {
 export const metadata = {
     name: 'SecureConnect',
     description: 'SecureConnect - Your Trusted Web3 Wallet Connection Platform',
-    url: 'https://secure-wallet-connect.vercel.app', // origin must match your domain & subdomain
+    url: window.location.origin, // origin must match your domain & subdomain
     icons: [window.location.origin + '/favicon.ico']
   }
 
