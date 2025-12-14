@@ -4,7 +4,8 @@ import {
     useAppKitTheme,
     useAppKitEvents,
     useAppKitAccount,
-    useWalletInfo
+    useWalletInfo,
+    useAppKitNetwork
      } from '@reown/appkit/react'
 import { useWaitForTransactionReceipt } from 'wagmi'
 
@@ -19,6 +20,7 @@ export const InfoList = ({ hash, signedMsg }: InfoListProps) => {
     const {address, caipAddress, isConnected, status, embeddedWalletInfo } = useAppKitAccount();
     const events = useAppKitEvents()
     const { walletInfo } = useWalletInfo()
+    const { chainId } = useAppKitNetwork()
 
     const { data: receipt } = useWaitForTransactionReceipt({ 
         hash, 
@@ -162,11 +164,31 @@ export const InfoList = ({ hash, signedMsg }: InfoListProps) => {
                 <div className="wallet-info-column">
                     <div className="info-field">
                         <span className="field-label">Active Chain</span>
-                        <div className="field-value">{state.activeChain || 'Not Set'}</div>
+                        <div className="field-value">
+                            {state.activeChain || chainId ? (
+                                <span className="status-badge status-connected">
+                                    {state.activeChain || `Chain ID: ${chainId}`}
+                                </span>
+                            ) : (
+                                'Not Set'
+                            )}
+                        </div>
                     </div>
                     <div className="info-field">
-                        <span className="field-label">Selected Network ID</span>
-                        <div className="field-value">{state.selectedNetworkId?.toString() || 'N/A'}</div>
+                        <span className="field-label">Chain ID</span>
+                        <div className="field-value">
+                            {chainId ? `Chain ID: ${chainId}` : state.selectedNetworkId?.toString() || 'N/A'}
+                        </div>
+                    </div>
+                    <div className="info-field">
+                        <span className="field-label">Network Status</span>
+                        <div className="field-value">
+                            {chainId || state.selectedNetworkId ? (
+                                <span className="status-badge status-connected">Network Active ✓</span>
+                            ) : (
+                                <span className="status-badge status-disconnected">No Network Selected</span>
+                            )}
+                        </div>
                     </div>
                 </div>
                 <div className="wallet-info-column">
@@ -190,6 +212,34 @@ export const InfoList = ({ hash, signedMsg }: InfoListProps) => {
                             </span>
                         </div>
                     </div>
+                </div>
+            </div>
+            {/* Helpful Network Information */}
+            <div style={{ 
+                marginTop: '1.5rem', 
+                padding: '1rem', 
+                background: 'rgba(139, 92, 246, 0.1)', 
+                borderRadius: '8px',
+                border: '1px solid rgba(139, 92, 246, 0.2)',
+                fontSize: '0.875rem',
+                color: 'var(--text-secondary)'
+            }}>
+                <div style={{ fontWeight: '600', marginBottom: '0.5rem', color: 'var(--primary-violet-light)' }}>
+                    💡 Network Switching Guide
+                </div>
+                <div style={{ lineHeight: '1.6' }}>
+                    <p style={{ marginBottom: '0.5rem' }}>
+                        • When you click a network, MetaMask will show an "Accept in Network" prompt - this is normal! Click "Approve" to switch.
+                    </p>
+                    <p style={{ marginBottom: '0.5rem' }}>
+                        • After switching, if you see "0 ETH" or "0 [Token]", this is normal - it means your wallet doesn't have tokens on that network yet.
+                    </p>
+                    <p style={{ marginBottom: '0.5rem' }}>
+                        • The network IS activated and working correctly. You just need to receive tokens on that network to see a balance.
+                    </p>
+                    <p>
+                        • <strong>Note:</strong> Some networks like Tron are non-EVM chains. EVM-specific features (smart contracts, some transactions) may not work, but wallet connection and basic operations will work.
+                    </p>
                 </div>
             </div>
         </div>
