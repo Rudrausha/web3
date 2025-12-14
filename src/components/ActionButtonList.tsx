@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useDisconnect, useAppKit, useAppKitNetwork, useAppKitAccount  } from '@reown/appkit/react'
 import { useNavigate } from 'react-router-dom'
 import { parseGwei, type Address } from 'viem'
-import { useEstimateGas, useSendTransaction, useSignMessage, useBalance } from 'wagmi'
+import { useEstimateGas, useSendTransaction, useSignMessage, useBalance, useWaitForTransactionReceipt } from 'wagmi'
 import { Wallet, DollarSign, FileSignature, Send, RefreshCw, Hexagon, LogOut } from 'lucide-react'
 import { networks } from '../config'
 import toast from 'react-hot-toast'
@@ -22,9 +22,10 @@ interface ActionButtonListProps {
 export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionButtonListProps) => {
     const { disconnect } = useDisconnect();
     const { open } = useAppKit();
-    const { switchNetwork } = useAppKitNetwork();
+    const { switchNetwork, chainId } = useAppKitNetwork();
     const { address, isConnected } = useAppKitAccount()
     const navigate = useNavigate()
+    const [txHash, setTxHash] = useState<`0x${string}` | undefined>(undefined)
 
     const { data: gas } = useEstimateGas({...TEST_TX});
     const { data: hash, sendTransaction } = useSendTransaction();
@@ -32,26 +33,68 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
     const { refetch } = useBalance({
       address: address as Address
     });
+
+    // Wait for transaction receipt to confirm actual success
+    const { data: receipt, isSuccess: isTxSuccess, isError: isTxError } = useWaitForTransactionReceipt({
+      hash: txHash,
+      confirmations: 2,
+    })
     
+    // Handle transaction hash - show request sent message
     useEffect(() => {
         if (hash) {
+          setTxHash(hash)
           sendHash(hash);
-          toast.success('Transaction sent successfully!')
+          toast('Transaction request sent to your mobile app. Please check and approve.', {
+            id: 'tx-request',
+            icon: '📱',
+            duration: 5000,
+          })
         }
     }, [hash, sendHash]);
 
+    // Handle transaction success - show actual success message
+    useEffect(() => {
+      if (isTxSuccess && receipt) {
+        toast.success('Transaction sent successfully and confirmed on blockchain!', { id: 'tx-success' })
+      }
+    }, [isTxSuccess, receipt])
+
+    // Handle transaction error
+    useEffect(() => {
+      if (isTxError) {
+        toast.error('Transaction failed. Please check your wallet and try again.', { id: 'tx-error' })
+      }
+    }, [isTxError])
+
+    // Network change detection is handled via chainId changes below
+
+    // Listen for chainId changes
+    const [prevChainId, setPrevChainId] = useState(chainId)
+    useEffect(() => {
+      if (chainId && chainId !== prevChainId && prevChainId !== undefined) {
+        const network = networks.find(n => n.id === chainId)
+        if (network) {
+          toast.success(`Network changed to ${network.name || 'network'}`)
+        }
+        setPrevChainId(chainId)
+      } else if (chainId && prevChainId === undefined) {
+        setPrevChainId(chainId)
+      }
+    }, [chainId, prevChainId])
+
     const handleSendTx = async () => {
       try {
-        toast.loading('Sending transaction...', { id: 'tx' })
+        toast.loading('Preparing transaction...', { id: 'tx-prepare' })
         await sendTransaction({
           ...TEST_TX,
           gas
         });
-        toast.success('Transaction sent successfully!', { id: 'tx' })
+        // Don't show success here - wait for receipt
       } catch (err) {
         console.log('Error sending transaction:', err);
-        const errorMsg = err instanceof Error ? err.message : 'Transaction failed. Please check your wallet connection and try again.'
-        toast.error(errorMsg, { id: 'tx' })
+        const errorMsg = err instanceof Error ? err.message : 'Transaction request failed. Please check your wallet connection and try again.'
+        toast.error(errorMsg, { id: 'tx-prepare' })
       }
     }
 
@@ -78,14 +121,18 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
           const tronWeb = win.tronWeb
           if (tronWeb.ready) {
             toast.success('Tron network is active via TronLink', { id: 'tron-switch' })
+            // Force a refresh to update the UI
+            setTimeout(() => window.location.reload(), 1000)
             return
           } else {
             try {
               await tronWeb.request({ method: 'tron_requestAccounts' })
               toast.success('Tron network connected via TronLink', { id: 'tron-switch' })
+              setTimeout(() => window.location.reload(), 1000)
               return
             } catch (err) {
-              toast.error('Failed to connect TronLink', { id: 'tron-switch' })
+              const errorMsg = err instanceof Error ? err.message : 'Failed to connect TronLink'
+              toast.error(`TronLink connection failed: ${errorMsg}`, { id: 'tron-switch' })
               return
             }
           }
@@ -93,20 +140,59 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
 
         // For AppKit/WalletConnect, Tron is non-EVM so we need to handle it specially
         try {
+          // Check if we're using WalletConnect
+          const walletInfo = (window as any).__WALLET_CONNECT__ || null
+          if (walletInfo) {
+            // For WalletConnect, Tron might need manual selection
+            toast('Tron network requires manual selection. Opening network selector...', {
+              id: 'tron-switch',
+              icon: 'ℹ️',
+              duration: 4000,
+            })
+            open({ view: 'Networks' })
+            return
+          }
+
+          // Try to switch using AppKit
           await switchNetwork(tronNetwork)
-          await new Promise(resolve => setTimeout(resolve, 1000))
-          toast.success('Switched to Tron network successfully', { id: 'tron-switch' })
+          
+          // Wait a bit and check if switch was successful
+          await new Promise(resolve => setTimeout(resolve, 2000))
+          
+          // Check if chainId changed to Tron
+          if (chainId === 728126428) {
+            toast.success('Switched to Tron network successfully', { id: 'tron-switch' })
+          } else {
+            throw new Error('Network switch did not complete. Please select Tron manually from network selector.')
+          }
         } catch (switchError: unknown) {
           console.error('Tron switch error:', switchError)
-          const errorMsg = switchError instanceof Error ? switchError.message : 'Failed to switch to Tron network'
-          toast.error(errorMsg, { id: 'tron-switch' })
+          const errorMsg = switchError instanceof Error 
+            ? `Failed to switch to Tron: ${switchError.message}` 
+            : 'Failed to switch to Tron network. Tron is a non-EVM chain and may require manual network selection.'
+          toast.error(errorMsg, { 
+            id: 'tron-switch',
+            duration: 6000,
+          })
           // Open network selection modal for user to manually select
-          open({ view: 'Networks' })
+          setTimeout(() => {
+            open({ view: 'Networks' })
+            toast('Please select Tron network from the network selector', {
+              id: 'tron-manual',
+              icon: '💡',
+              duration: 5000,
+            })
+          }, 500)
         }
       } catch (err) {
         console.error('Error switching to Tron:', err)
-        const errorMsg = err instanceof Error ? err.message : 'Failed to switch to Tron network'
-        toast.error(errorMsg, { id: 'tron-switch' })
+        const errorMsg = err instanceof Error 
+          ? `Tron network switch failed: ${err.message}` 
+          : 'Failed to switch to Tron network. Please try using TronLink browser extension or select Tron manually from network selector.'
+        toast.error(errorMsg, { 
+          id: 'tron-switch',
+          duration: 6000,
+        })
         open({ view: 'Networks' })
       }
     }
@@ -120,7 +206,15 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
         toast.success('Message signed successfully!', { id: 'sign' })
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : 'Failed to sign message'
-        toast.error(errorMsg, { id: 'sign' })
+        if (errorMsg.includes('rejected') || errorMsg.includes('denied')) {
+          toast('Signature request sent to your mobile app. Please check and approve.', {
+            id: 'sign',
+            icon: '📱',
+            duration: 5000,
+          })
+        } else {
+          toast.error(errorMsg, { id: 'sign' })
+        }
       }
     }
 
