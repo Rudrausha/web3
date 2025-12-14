@@ -17,6 +17,7 @@ import {
   celo,
   moonbeam,
   cronos,
+  tron,
   bscTestnet,
   polygonAmoy,
   avalancheFuji,
@@ -39,7 +40,7 @@ export const metadata = {
     icons: [window.location.origin + '/favicon.ico']
   }
 
-// Mainnet networks (16 popular networks + 6 testnets = 22 total)
+// Mainnet networks (17 popular networks + 6 testnets = 23 total)
 // All networks imported from @reown/appkit/networks for proper AppKitNetwork type compatibility
 export const networks = [
   mainnet,           // Ethereum Mainnet
@@ -58,6 +59,7 @@ export const networks = [
   celo,              // Celo
   moonbeam,          // Moonbeam
   cronos,            // Cronos
+  tron,              // Tron (non-EVM, but supported by AppKit)
   // Testnets
   sepolia,           // Ethereum Sepolia
   bscTestnet,        // BSC Testnet
