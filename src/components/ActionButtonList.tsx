@@ -35,14 +35,39 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
         }
     }, [hash]);
 
-    const handleSendTx = () => {
+    const handleSendTx = async () => {
       try {
-        sendTransaction({
+        // Transactions will be sent directly after connection
+        // WalletConnect sessions include transaction permissions
+        await sendTransaction({
           ...TEST_TX,
           gas
         });
       } catch (err) {
         console.log('Error sending transaction:', err);
+        // Show user-friendly error
+        if (err instanceof Error) {
+          alert(`Transaction failed: ${err.message}`)
+        } else {
+          alert('Transaction failed. Please check your wallet connection and try again.')
+        }
+      }
+    }
+
+    const handleSwitchToTron = async () => {
+      try {
+        const tronNetwork = networks.find(n => n.name?.toLowerCase().includes('tron'))
+        if (!tronNetwork) {
+          alert('Tron network not found in configuration')
+          return
+        }
+
+        // For Tron, we need special handling since it's non-EVM
+        // Try to switch using AppKit's switchNetwork
+        await switchNetwork(tronNetwork)
+      } catch (err) {
+        console.error('Error switching to Tron:', err)
+        alert('Failed to switch to Tron network. Please ensure your wallet supports Tron or switch manually in your wallet.')
       }
     }
 
@@ -103,11 +128,19 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
         </button>
       </div>
 
-      <div className="action-card" onClick={() => switchNetwork(networks[1])}>
+      <div className="action-card" onClick={() => open({ view: 'Networks' })}>
         <h3 className="action-card-title">🔄 Switch Network</h3>
         <p className="action-card-description">Change your active blockchain network to interact with different chains</p>
-        <button className="modern-button modern-button-secondary" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); switchNetwork(networks[1]); }}>
+        <button className="modern-button modern-button-secondary" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); open({ view: 'Networks' }); }}>
           Switch Network
+        </button>
+      </div>
+
+      <div className="action-card" onClick={handleSwitchToTron}>
+        <h3 className="action-card-title">🔷 Switch to Tron</h3>
+        <p className="action-card-description">Switch to Tron network (non-EVM chain)</p>
+        <button className="modern-button modern-button-secondary" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleSwitchToTron(); }}>
+          Switch to Tron
         </button>
       </div>
 

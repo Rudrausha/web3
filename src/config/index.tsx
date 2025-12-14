@@ -18,6 +18,8 @@ import {
   moonbeam,
   cronos,
   tron,
+  tronNile,
+  tronShasta,
   bscTestnet,
   polygonAmoy,
   avalancheFuji,
@@ -59,8 +61,10 @@ export const networks = [
   celo,              // Celo
   moonbeam,          // Moonbeam
   cronos,            // Cronos
-  tron,              // Tron (non-EVM, but supported by AppKit)
+  tron,              // Tron Mainnet (supports TRC-20 tokens like USDT)
   // Testnets
+  tronNile,          // Tron Nile Testnet
+  tronShasta,        // Tron Shasta Testnet
   sepolia,           // Ethereum Sepolia
   bscTestnet,        // BSC Testnet
   polygonAmoy,       // Polygon Amoy (replaced deprecated Mumbai)

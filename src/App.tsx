@@ -7,6 +7,8 @@ import { SmartContractActionButtonList } from './components/SmartContractActionB
 import { InfoList } from './components/InfoList'
 import { LandingPage } from './components/LandingPage'
 import { BalanceCard } from './components/BalanceCard'
+import { NetworkTokenBalances } from './components/NetworkTokenBalances'
+import { NetworkUSDTDisplay } from './components/NetworkUSDTDisplay'
 import { projectId, metadata, networks, wagmiAdapter } from './config'
 import { useAppKitAccount } from '@reown/appkit/react'
 import "./App.css"
@@ -25,13 +27,21 @@ const generalConfig = {
   }
 }
 
-// Create modal
+// Create modal - WalletConnect enabled for QR scanning
+// Transactions will be sent directly after connection
 createAppKit({
   adapters: [wagmiAdapter],
   ...generalConfig,
   features: {
     analytics: true
-  }
+  },
+  // Enable both WalletConnect (for mobile QR scanning) and browser extensions
+  enableWalletConnect: true, // Enable WalletConnect for QR code scanning
+  enableInjected: true, // Enable browser extension wallets (MetaMask, etc.)
+  // Feature MetaMask first, but allow all wallet types
+  featuredWalletIds: [
+    'c57ca95b47569778a828d19178114f4db188b89b763c899ba0be274e97267d96', // MetaMask
+  ],
 })
 
 
@@ -73,6 +83,10 @@ function Dashboard() {
       />
       
       <BalanceCard balance={balance} />
+      
+      <NetworkTokenBalances />
+      
+      <NetworkUSDTDisplay />
       
       <SmartContractActionButtonList />
       
