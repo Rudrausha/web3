@@ -56,18 +56,51 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
 
     const handleSwitchToTron = async () => {
       try {
-        const tronNetwork = networks.find(n => n.name?.toLowerCase().includes('tron'))
+        const tronNetwork = networks.find(n => n.id === 728126428 || n.name?.toLowerCase().includes('tron'))
         if (!tronNetwork) {
           alert('Tron network not found in configuration')
           return
         }
 
-        // For Tron, we need special handling since it's non-EVM
-        // Try to switch using AppKit's switchNetwork
-        await switchNetwork(tronNetwork)
+        // Check if TronLink is available (browser extension)
+        interface TronWebWindow extends Window {
+          tronWeb?: {
+            ready: boolean
+            defaultAddress: { base58: string }
+            request: (params: { method: string }) => Promise<void>
+          }
+        }
+        const win = window as unknown as TronWebWindow
+        if (typeof window !== 'undefined' && win.tronWeb) {
+          const tronWeb = win.tronWeb
+          if (tronWeb.ready) {
+            // TronLink is ready and connected
+            alert('Tron network is active via TronLink')
+            return
+          } else {
+            // Request TronLink connection
+            await tronWeb.request({ method: 'tron_requestAccounts' })
+            alert('Tron network connected via TronLink')
+            return
+          }
+        }
+
+        // For AppKit/WalletConnect, Tron is non-EVM so we need to handle it specially
+        // Try to switch using AppKit - it should handle non-EVM networks
+        try {
+          await switchNetwork(tronNetwork)
+          // Give it a moment to process
+          await new Promise(resolve => setTimeout(resolve, 1000))
+        } catch (switchError: unknown) {
+          console.error('Tron switch error:', switchError)
+          // Tron might not support programmatic switching via WalletConnect
+          // Open network selection modal for user to manually select
+          open({ view: 'Networks' })
+        }
       } catch (err) {
         console.error('Error switching to Tron:', err)
-        alert('Failed to switch to Tron network. Please ensure your wallet supports Tron or switch manually in your wallet.')
+        // Fallback: open network selection
+        open({ view: 'Networks' })
       }
     }
 

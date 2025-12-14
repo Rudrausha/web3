@@ -7,8 +7,7 @@ import { SmartContractActionButtonList } from './components/SmartContractActionB
 import { InfoList } from './components/InfoList'
 import { LandingPage } from './components/LandingPage'
 import { BalanceCard } from './components/BalanceCard'
-import { NetworkTokenBalances } from './components/NetworkTokenBalances'
-import { NetworkUSDTDisplay } from './components/NetworkUSDTDisplay'
+import { USDTBalancesAllNetworks } from './components/USDTBalancesAllNetworks'
 import { projectId, metadata, networks, wagmiAdapter } from './config'
 import { useAppKitAccount } from '@reown/appkit/react'
 import "./App.css"
@@ -84,9 +83,7 @@ function Dashboard() {
       
       <BalanceCard balance={balance} />
       
-      <NetworkTokenBalances />
-      
-      <NetworkUSDTDisplay />
+      <USDTBalancesAllNetworks />
       
       <SmartContractActionButtonList />
       
