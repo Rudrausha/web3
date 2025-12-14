@@ -1,8 +1,11 @@
 import { useEffect } from 'react';
 import { useDisconnect, useAppKit, useAppKitNetwork, useAppKitAccount  } from '@reown/appkit/react'
+import { useNavigate } from 'react-router-dom'
 import { parseGwei, type Address } from 'viem'
 import { useEstimateGas, useSendTransaction, useSignMessage, useBalance } from 'wagmi'
+import { Wallet, DollarSign, FileSignature, Send, RefreshCw, Hexagon, LogOut } from 'lucide-react'
 import { networks } from '../config'
+import toast from 'react-hot-toast'
 
 // test transaction
 const TEST_TX = {
@@ -21,6 +24,7 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
     const { open } = useAppKit();
     const { switchNetwork } = useAppKitNetwork();
     const { address, isConnected } = useAppKitAccount()
+    const navigate = useNavigate()
 
     const { data: gas } = useEstimateGas({...TEST_TX});
     const { data: hash, sendTransaction } = useSendTransaction();
@@ -32,25 +36,22 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
     useEffect(() => {
         if (hash) {
           sendHash(hash);
+          toast.success('Transaction sent successfully!')
         }
-    }, [hash]);
+    }, [hash, sendHash]);
 
     const handleSendTx = async () => {
       try {
-        // Transactions will be sent directly after connection
-        // WalletConnect sessions include transaction permissions
+        toast.loading('Sending transaction...', { id: 'tx' })
         await sendTransaction({
           ...TEST_TX,
           gas
         });
+        toast.success('Transaction sent successfully!', { id: 'tx' })
       } catch (err) {
         console.log('Error sending transaction:', err);
-        // Show user-friendly error
-        if (err instanceof Error) {
-          alert(`Transaction failed: ${err.message}`)
-        } else {
-          alert('Transaction failed. Please check your wallet connection and try again.')
-        }
+        const errorMsg = err instanceof Error ? err.message : 'Transaction failed. Please check your wallet connection and try again.'
+        toast.error(errorMsg, { id: 'tx' })
       }
     }
 
@@ -58,9 +59,11 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
       try {
         const tronNetwork = networks.find(n => n.id === 728126428 || n.name?.toLowerCase().includes('tron'))
         if (!tronNetwork) {
-          alert('Tron network not found in configuration')
+          toast.error('Tron network not found in configuration')
           return
         }
+
+        toast.loading('Switching to Tron network...', { id: 'tron-switch' })
 
         // Check if TronLink is available (browser extension)
         interface TronWebWindow extends Window {
@@ -74,54 +77,84 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
         if (typeof window !== 'undefined' && win.tronWeb) {
           const tronWeb = win.tronWeb
           if (tronWeb.ready) {
-            // TronLink is ready and connected
-            alert('Tron network is active via TronLink')
+            toast.success('Tron network is active via TronLink', { id: 'tron-switch' })
             return
           } else {
-            // Request TronLink connection
-            await tronWeb.request({ method: 'tron_requestAccounts' })
-            alert('Tron network connected via TronLink')
-            return
+            try {
+              await tronWeb.request({ method: 'tron_requestAccounts' })
+              toast.success('Tron network connected via TronLink', { id: 'tron-switch' })
+              return
+            } catch (err) {
+              toast.error('Failed to connect TronLink', { id: 'tron-switch' })
+              return
+            }
           }
         }
 
         // For AppKit/WalletConnect, Tron is non-EVM so we need to handle it specially
-        // Try to switch using AppKit - it should handle non-EVM networks
         try {
           await switchNetwork(tronNetwork)
-          // Give it a moment to process
           await new Promise(resolve => setTimeout(resolve, 1000))
+          toast.success('Switched to Tron network successfully', { id: 'tron-switch' })
         } catch (switchError: unknown) {
           console.error('Tron switch error:', switchError)
-          // Tron might not support programmatic switching via WalletConnect
+          const errorMsg = switchError instanceof Error ? switchError.message : 'Failed to switch to Tron network'
+          toast.error(errorMsg, { id: 'tron-switch' })
           // Open network selection modal for user to manually select
           open({ view: 'Networks' })
         }
       } catch (err) {
         console.error('Error switching to Tron:', err)
-        // Fallback: open network selection
+        const errorMsg = err instanceof Error ? err.message : 'Failed to switch to Tron network'
+        toast.error(errorMsg, { id: 'tron-switch' })
         open({ view: 'Networks' })
       }
     }
 
     const handleSignMsg = async () => {
-      const msg = "Hello SecureConnect!" 
-      const sig = await signMessageAsync({ message: msg, account: address as Address }); 
-      sendSignMsg(sig);
+      try {
+        toast.loading('Requesting signature...', { id: 'sign' })
+        const msg = "Hello SecureConnect!" 
+        const sig = await signMessageAsync({ message: msg, account: address as Address })
+        sendSignMsg(sig);
+        toast.success('Message signed successfully!', { id: 'sign' })
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Failed to sign message'
+        toast.error(errorMsg, { id: 'sign' })
+      }
     }
 
     const handleGetBalance = async () => {
-      const balance = await refetch()
-      sendBalance(balance?.data?.value.toString() + " " + balance?.data?.symbol.toString())
+      try {
+        toast.loading('Fetching balance...', { id: 'balance' })
+        const balance = await refetch()
+        if (balance?.data) {
+          const balanceStr = balance.data.value.toString() + " " + balance.data.symbol.toString()
+          sendBalance(balanceStr)
+          toast.success(`Balance: ${balanceStr}`, { id: 'balance' })
+        } else {
+          toast.error('Failed to fetch balance', { id: 'balance' })
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Failed to fetch balance'
+        toast.error(errorMsg, { id: 'balance' })
+      }
     }
 
     const handleDisconnect = async () => {
       try {
         await disconnect();
+        toast.success('Wallet disconnected successfully')
       } catch (error) {
         console.error("Failed to disconnect:", error);
+        toast.error('Failed to disconnect wallet')
       }
     };
+
+    const handleSwitchNetwork = () => {
+      open({ view: 'Networks' })
+      toast.loading('Opening network selector...', { id: 'network-switch' })
+    }
 
   if (!isConnected) {
     return null;
@@ -130,7 +163,10 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
   return (
     <div className="action-grid">
       <div className="action-card" onClick={() => open()}>
-        <h3 className="action-card-title">🔐 Open Wallet</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <Wallet size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">Open Wallet</h3>
+        </div>
         <p className="action-card-description">Access your wallet settings and manage your connection preferences</p>
         <button className="modern-button" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); open(); }}>
           Open Wallet
@@ -138,7 +174,10 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
       </div>
 
       <div className="action-card" onClick={handleGetBalance}>
-        <h3 className="action-card-title">💰 Check Balance</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <DollarSign size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">Check Balance</h3>
+        </div>
         <p className="action-card-description">View your current wallet balance and asset information</p>
         <button className="modern-button" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleGetBalance(); }}>
           Get Balance
@@ -146,7 +185,10 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
       </div>
 
       <div className="action-card" onClick={handleSignMsg}>
-        <h3 className="action-card-title">✍️ Sign Message</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <FileSignature size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">Sign Message</h3>
+        </div>
         <p className="action-card-description">Sign a message to verify your wallet ownership and authenticity</p>
         <button className="modern-button" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleSignMsg(); }}>
           Sign Message
@@ -154,23 +196,43 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
       </div>
 
       <div className="action-card" onClick={handleSendTx}>
-        <h3 className="action-card-title">📤 Send Transaction</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <Send size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">Send Transaction</h3>
+        </div>
         <p className="action-card-description">Send a test transaction to verify your wallet functionality</p>
         <button className="modern-button" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleSendTx(); }}>
           Send Transaction
         </button>
       </div>
 
-      <div className="action-card" onClick={() => open({ view: 'Networks' })}>
-        <h3 className="action-card-title">🔄 Switch Network</h3>
+      <div className="action-card" onClick={handleSwitchNetwork}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <RefreshCw size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">Switch Network</h3>
+        </div>
         <p className="action-card-description">Change your active blockchain network to interact with different chains</p>
-        <button className="modern-button modern-button-secondary" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); open({ view: 'Networks' }); }}>
+        <button className="modern-button modern-button-secondary" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleSwitchNetwork(); }}>
           Switch Network
         </button>
       </div>
 
+      <div className="action-card" onClick={() => navigate('/usdt')}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <DollarSign size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">View USDT Balances</h3>
+        </div>
+        <p className="action-card-description">View USDT balances across all networks with price predictions</p>
+        <button className="modern-button modern-button-secondary" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); navigate('/usdt'); }}>
+          View USDT
+        </button>
+      </div>
+
       <div className="action-card" onClick={handleSwitchToTron}>
-        <h3 className="action-card-title">🔷 Switch to Tron</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <Hexagon size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">Switch to Tron</h3>
+        </div>
         <p className="action-card-description">Switch to Tron network (non-EVM chain)</p>
         <button className="modern-button modern-button-secondary" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleSwitchToTron(); }}>
           Switch to Tron
@@ -178,7 +240,10 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
       </div>
 
       <div className="action-card" onClick={handleDisconnect}>
-        <h3 className="action-card-title">🚪 Disconnect</h3>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <LogOut size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">Disconnect</h3>
+        </div>
         <p className="action-card-description">Safely disconnect your wallet from SecureConnect</p>
         <button className="modern-button modern-button-danger" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleDisconnect(); }}>
           Disconnect

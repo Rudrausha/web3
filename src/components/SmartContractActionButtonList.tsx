@@ -1,6 +1,7 @@
 import { useAppKitNetwork, useAppKitAccount  } from '@reown/appkit/react'
 import { useReadContract, useWriteContract } from 'wagmi'
 import { useEffect, useState } from 'react'
+import toast from 'react-hot-toast'
 
 const storageABI = [
 	{
@@ -52,32 +53,44 @@ export const SmartContractActionButtonList = () => {
     useEffect(() => {
       if (isSuccess) {
         console.log("contract write success");
+        toast.success('Smart contract write successful!')
       }
     }, [isSuccess])
 
     const handleReadSmartContract = async () => {
       setIsReading(true);
       try {
+        toast.loading('Reading smart contract...', { id: 'read-contract' })
         console.log("Read Sepolia Smart Contract");
         const { data } = await readContract.refetch();
-        setReadValue(data?.toString() || 'No data');
+        const value = data?.toString() || 'No data'
+        setReadValue(value);
         console.log("data: ", data)
+        toast.success(`Contract value: ${value}`, { id: 'read-contract' })
       } catch (error) {
         console.error("Error reading contract:", error);
+        const errorMsg = error instanceof Error ? error.message : 'Failed to read contract'
         setReadValue("Error reading contract");
+        toast.error(errorMsg, { id: 'read-contract' })
       } finally {
         setIsReading(false);
       }
     }
 
     const handleWriteSmartContract = () => {
-        console.log("Write Sepolia Smart Contract")
-        writeContract({
-          address: storageSC,
-          abi: storageABI,
-          functionName: 'store',
-          args: [123n],
-        })
+        try {
+          console.log("Write Sepolia Smart Contract")
+          toast.loading('Writing to smart contract...', { id: 'write-contract' })
+          writeContract({
+            address: storageSC,
+            abi: storageABI,
+            functionName: 'store',
+            args: [123n],
+          })
+        } catch (error) {
+          const errorMsg = error instanceof Error ? error.message : 'Failed to write to contract'
+          toast.error(errorMsg, { id: 'write-contract' })
+        }
     }
 
     if (!isConnected || chainId !== 11155111) {

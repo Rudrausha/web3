@@ -2,12 +2,14 @@ import { createAppKit } from '@reown/appkit/react'
 import { WagmiProvider } from 'wagmi'
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { ActionButtonList } from './components/ActionButtonList'
 import { SmartContractActionButtonList } from './components/SmartContractActionButtonList'
 import { InfoList } from './components/InfoList'
 import { LandingPage } from './components/LandingPage'
 import { BalanceCard } from './components/BalanceCard'
-import { USDTBalancesAllNetworks } from './components/USDTBalancesAllNetworks'
+import { USDTBalancesPage } from './pages/USDTBalancesPage'
+import { ToastProvider } from './components/ToastProvider'
 import { projectId, metadata, networks, wagmiAdapter } from './config'
 import { useAppKitAccount } from '@reown/appkit/react'
 import "./App.css"
@@ -83,8 +85,6 @@ function Dashboard() {
       
       <BalanceCard balance={balance} />
       
-      <USDTBalancesAllNetworks />
-      
       <SmartContractActionButtonList />
       
       <InfoList 
@@ -99,7 +99,14 @@ export function App() {
   return (
     <WagmiProvider config={wagmiAdapter.wagmiConfig}>
       <QueryClientProvider client={queryClient}>
-        <Dashboard />
+        <BrowserRouter>
+          <ToastProvider />
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/usdt" element={<USDTBalancesPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
       </QueryClientProvider>
     </WagmiProvider>
   )
