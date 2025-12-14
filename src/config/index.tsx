@@ -1,5 +1,28 @@
 import { WagmiAdapter } from '@reown/appkit-adapter-wagmi'
-import { mainnet, arbitrum, sepolia } from '@reown/appkit/networks'
+import { 
+  mainnet,
+  arbitrum,
+  sepolia,
+  bsc,
+  polygon,
+  avalanche,
+  optimism,
+  base,
+  fantom,
+  zkSync,
+  linea,
+  scroll,
+  mantle,
+  gnosis,
+  celo,
+  moonbeam,
+  cronos,
+  bscTestnet,
+  polygonAmoy,
+  avalancheFuji,
+  optimismSepolia,
+  baseSepolia
+} from '@reown/appkit/networks'
 import type { AppKitNetwork } from '@reown/appkit/networks'
 
 // Get projectId from https://dashboard.reown.com
@@ -16,8 +39,33 @@ export const metadata = {
     icons: [window.location.origin + '/favicon.ico']
   }
 
-// for custom networks visit -> https://docs.reown.com/appkit/react/core/custom-networks
-export const networks = [mainnet, arbitrum, sepolia] as [AppKitNetwork, ...AppKitNetwork[]]
+// Mainnet networks (16 popular networks + 6 testnets = 22 total)
+// All networks imported from @reown/appkit/networks for proper AppKitNetwork type compatibility
+export const networks = [
+  mainnet,           // Ethereum Mainnet
+  bsc,               // BNB Smart Chain
+  polygon,           // Polygon
+  avalanche,         // Avalanche
+  arbitrum,          // Arbitrum One
+  optimism,          // Optimism
+  base,              // Base
+  fantom,            // Fantom
+  zkSync,            // zkSync Era
+  linea,             // Linea
+  scroll,            // Scroll
+  mantle,            // Mantle
+  gnosis,            // Gnosis Chain
+  celo,              // Celo
+  moonbeam,          // Moonbeam
+  cronos,            // Cronos
+  // Testnets
+  sepolia,           // Ethereum Sepolia
+  bscTestnet,        // BSC Testnet
+  polygonAmoy,       // Polygon Amoy (replaced deprecated Mumbai)
+  avalancheFuji,     // Avalanche Fuji
+  optimismSepolia,   // Optimism Sepolia
+  baseSepolia        // Base Sepolia
+] as [AppKitNetwork, ...AppKitNetwork[]]
 
 //Set up the Wagmi Adapter (Config)
 export const wagmiAdapter = new WagmiAdapter({
