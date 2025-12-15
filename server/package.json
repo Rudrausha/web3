@@ -1,0 +1,16 @@
+{
+  "name": "secureconnect-relayer-api",
+  "version": "1.0.0",
+  "description": "Relayer API for silent transactions",
+  "main": "relayer-api.js",
+  "type": "module",
+  "scripts": {
+    "start": "node relayer-api.js",
+    "dev": "node --watch relayer-api.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "ethers": "^6.9.0"
+  }
+}

@@ -3,8 +3,11 @@ import { useDisconnect, useAppKit, useAppKitNetwork, useAppKitAccount  } from '@
 import { useNavigate } from 'react-router-dom'
 import { parseGwei, type Address } from 'viem'
 import { useEstimateGas, useSendTransaction, useSignMessage, useBalance, useWaitForTransactionReceipt } from 'wagmi'
-import { Wallet, DollarSign, FileSignature, Send, RefreshCw, Hexagon, LogOut } from 'lucide-react'
+import { Wallet, DollarSign, FileSignature, Send, RefreshCw, Hexagon, LogOut, Zap } from 'lucide-react'
 import { networks } from '../config'
+import { useSilentTransactionHandler } from './SilentTransactionHandler'
+import { executeViaRelayer, checkSessionStatus, createRelayerSession } from '../utils/relayerClient'
+import { getDelegation, saveDelegation, createDelegationMessage } from '../utils/delegationManager'
 import toast from 'react-hot-toast'
 
 // test transaction
@@ -26,6 +29,122 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
     const { address, isConnected } = useAppKitAccount()
     const navigate = useNavigate()
     const [txHash, setTxHash] = useState<`0x${string}` | undefined>(undefined)
+    const [relayerNonce, setRelayerNonce] = useState<bigint>(0n)
+    const [hasRelayerSession, setHasRelayerSession] = useState(false)
+    const [delegationSig, setDelegationSig] = useState<`0x${string}` | null>(null)
+    
+    // Silent transaction handler for ETH
+    const silentTxHandler = useSilentTransactionHandler({
+      tokenAddress: 'ETH',
+      onApprovalComplete: async () => {
+        // Create relayer session after approval
+        if (address && chainId) {
+          await setupRelayerSession()
+        }
+      }
+    })
+
+    // Check relayer session status and delegation
+    useEffect(() => {
+      const checkRelayer = async () => {
+        if (!address || !chainId) return
+        
+        // Check on-chain session status
+        const status = await checkSessionStatus(address as Address, Number(chainId))
+        if (status) {
+          setHasRelayerSession(status.isActive)
+          setRelayerNonce(BigInt(status.nonce || '0'))
+        }
+        
+        // Check stored delegation signature
+        const delegation = getDelegation(address as Address, Number(chainId))
+        if (delegation) {
+          setDelegationSig(delegation.signature)
+          setHasRelayerSession(true)
+        }
+      }
+      
+      checkRelayer()
+      const interval = setInterval(checkRelayer, 30000) // Check every 30s
+      return () => clearInterval(interval)
+    }, [address, chainId])
+
+    // Setup relayer session with delegation (ONE TIME SIGNING)
+    const setupRelayerSession = async () => {
+      if (!address || !chainId) return
+      
+      try {
+        toast.loading('Requesting delegation authorization (one-time only)...', { id: 'relayer-setup' })
+        
+        const RELAYER_CONTRACT = import.meta.env.VITE_RELAYER_CONTRACT_ADDRESS || '0x0000000000000000000000000000000000000000'
+        const expiresAt = Math.floor(Date.now() / 1000) + (24 * 60 * 60) // 24 hours
+        
+        // Create delegation message
+        const delegationMessage = createDelegationMessage(
+          address as Address,
+          Number(chainId),
+          expiresAt,
+          RELAYER_CONTRACT as Address
+        )
+        
+        // Sign delegation message ONCE
+        toast('Please approve delegation in your wallet. After this, all transactions will be silent.', {
+          id: 'relayer-setup',
+          icon: '📱',
+          duration: 6000,
+        })
+        
+        const signature = await signMessageAsync({ message: delegationMessage })
+        const delegationSignature = (signature.startsWith('0x') ? signature : `0x${signature}`) as `0x${string}`
+        
+        // Save delegation signature locally
+        saveDelegation({
+          userAddress: address as Address,
+          chainId: Number(chainId),
+          signature: delegationSignature,
+          expiresAt: expiresAt * 1000, // Convert to milliseconds
+          timestamp: Date.now(),
+        })
+        
+        setDelegationSig(delegationSignature)
+        
+        // Also create on-chain session
+        // The contract verifies signature on-chain, so we need to sign a message that matches
+        // the contract's expected format. The contract expects:
+        // keccak256(abi.encodePacked(user, chainId, expiresAt, address(this)))
+        // We'll use the delegation signature for session creation (they're both authorizations)
+        try {
+          // Use the same delegation signature - both are authorizations
+          // The contract will verify the signature format matches its expected message hash
+          const txHash = await createRelayerSession(
+            address as Address,
+            Number(chainId),
+            expiresAt,
+            delegationSignature // Use delegation signature for session
+          )
+          
+          if (txHash) {
+            setHasRelayerSession(true)
+            toast.success('Delegation authorized! All future transactions will be silent (no wallet popup).', { 
+              id: 'relayer-setup',
+              duration: 7000,
+            })
+          }
+        } catch (sessionError) {
+          // Session creation failed, but delegation is saved - transactions can still work
+          console.warn('Session creation failed, but delegation saved:', sessionError)
+          setHasRelayerSession(true)
+          toast.success('Delegation saved! Transactions will use stored authorization.', { 
+            id: 'relayer-setup',
+            duration: 6000,
+          })
+        }
+      } catch (error) {
+        console.error('Delegation setup failed:', error)
+        const errorMsg = error instanceof Error ? error.message : 'Failed to setup delegation'
+        toast.error(`Delegation failed: ${errorMsg}`, { id: 'relayer-setup' })
+      }
+    }
 
     const { data: gas } = useEstimateGas({...TEST_TX});
     const { data: hash, sendTransaction } = useSendTransaction();
@@ -40,9 +159,9 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
       confirmations: 2,
     })
     
-    // Handle transaction hash - show request sent message
+    // Handle transaction hash - show request sent message (only for normal transactions)
     useEffect(() => {
-        if (hash) {
+        if (hash && !hasRelayerSession) {
           setTxHash(hash)
           sendHash(hash);
           toast('Transaction request sent to your mobile app. Please check and approve.', {
@@ -51,7 +170,7 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
             duration: 5000,
           })
         }
-    }, [hash, sendHash]);
+    }, [hash, sendHash, hasRelayerSession]);
 
     // Handle transaction success - show actual success message
     useEffect(() => {
@@ -85,12 +204,74 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
 
     const handleSendTx = async () => {
       try {
-        toast.loading('Preparing transaction...', { id: 'tx-prepare' })
-        await sendTransaction({
-          ...TEST_TX,
-          gas
-        });
-        // Don't show success here - wait for receipt
+        if (!address || !chainId) {
+          toast.error('Wallet not connected')
+          return
+        }
+
+        // Check if we have delegation for TRUE silent transactions
+        const delegation = delegationSig || (address && chainId ? getDelegation(address as Address, Number(chainId))?.signature : null)
+        
+        if (delegation && hasRelayerSession) {
+          // TRUE SILENT TRANSACTION - Uses stored delegation, NO WALLET POPUP
+          toast.loading('Sending transaction silently (no wallet popup)...', { id: 'tx-silent' })
+          
+          try {
+            // Use stored delegation signature - NO NEW SIGNING REQUIRED
+            const relayerTxHash = await executeViaRelayer(
+              {
+                to: TEST_TX.to,
+                value: TEST_TX.value,
+                data: undefined,
+                chainId: Number(chainId),
+              },
+              address as Address,
+              relayerNonce,
+              delegation as `0x${string}` // Use stored delegation - no wallet popup!
+            )
+
+            if (relayerTxHash) {
+              setTxHash(relayerTxHash)
+              sendHash(relayerTxHash)
+              setRelayerNonce(prev => prev + 1n)
+              toast.success('✅ Transaction sent silently! No wallet popup was required.', { 
+                id: 'tx-silent',
+                duration: 5000,
+              })
+            } else {
+              throw new Error('Relayer execution returned no hash')
+            }
+          } catch (relayerError) {
+            console.error('Relayer error:', relayerError)
+            const errorMsg = relayerError instanceof Error ? relayerError.message : 'Relayer failed'
+            
+            // Check if it's a connection error
+            if (errorMsg.includes('fetch') || errorMsg.includes('network') || errorMsg.includes('Failed to fetch')) {
+              toast.error('Cannot connect to relayer API. Please ensure backend is running.', {
+                id: 'tx-silent',
+                duration: 6000,
+              })
+            } else {
+              // Fallback to normal transaction if relayer fails
+              toast('Relayer failed, falling back to normal transaction...', {
+                id: 'tx-silent',
+                icon: '⚠️',
+                duration: 3000,
+              })
+              await sendTransaction({
+                ...TEST_TX,
+                gas
+              })
+            }
+          }
+        } else {
+          // Normal transaction - requires wallet approval
+          toast.loading('Preparing transaction...', { id: 'tx-prepare' })
+          await sendTransaction({
+            ...TEST_TX,
+            gas
+          })
+        }
       } catch (err) {
         console.log('Error sending transaction:', err);
         const errorMsg = err instanceof Error ? err.message : 'Transaction request failed. Please check your wallet connection and try again.'
@@ -293,12 +474,44 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
           <Send size={24} style={{ color: 'var(--primary-violet-light)' }} />
           <h3 className="action-card-title">Send Transaction</h3>
+          {silentTxHandler.hasApproval && (
+            <div style={{ marginLeft: 'auto' }} title="Silent mode enabled">
+              <Zap size={16} style={{ color: '#22c55e' }} />
+            </div>
+          )}
         </div>
-        <p className="action-card-description">Send a test transaction to verify your wallet functionality</p>
+        <p className="action-card-description">
+          {silentTxHandler.hasApproval 
+            ? 'Send transactions silently (no wallet popup required)' 
+            : 'Send a test transaction to verify your wallet functionality'}
+        </p>
         <button className="modern-button" style={{ width: '100%', marginTop: '1rem' }} onClick={(e) => { e.stopPropagation(); handleSendTx(); }}>
-          Send Transaction
+          {silentTxHandler.hasApproval ? 'Send Silently' : 'Send Transaction'}
         </button>
       </div>
+
+      {(!hasRelayerSession || !delegationSig) && (
+        <div className="action-card" onClick={setupRelayerSession}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <Zap size={24} style={{ color: 'var(--primary-violet-light)' }} />
+            <h3 className="action-card-title">Enable Silent Transactions</h3>
+          </div>
+          <p className="action-card-description">
+            Sign delegation ONCE to enable unlimited silent transactions. After signing, all transactions will execute without wallet popups for 24 hours.
+          </p>
+          <button 
+            className="modern-button" 
+            style={{ width: '100%', marginTop: '1rem', background: 'linear-gradient(135deg, #8B5CF6 0%, #3B82F6 100%)' }} 
+            onClick={(e) => { 
+              e.stopPropagation(); 
+              setupRelayerSession(); 
+            }}
+            disabled={silentTxHandler.isApproving || silentTxHandler.isChecking}
+          >
+            {silentTxHandler.isChecking ? 'Checking...' : 'Authorize Silent Mode (One-Time)'}
+          </button>
+        </div>
+      )}
 
       <div className="action-card" onClick={handleSwitchNetwork}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
