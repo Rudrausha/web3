@@ -245,24 +245,16 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
             console.error('Relayer error:', relayerError)
             const errorMsg = relayerError instanceof Error ? relayerError.message : 'Relayer failed'
             
-            // Check if it's a connection error
-            if (errorMsg.includes('fetch') || errorMsg.includes('network') || errorMsg.includes('Failed to fetch')) {
-              toast.error('Cannot connect to relayer API. Please ensure backend is running.', {
-                id: 'tx-silent',
-                duration: 6000,
-              })
-            } else {
-              // Fallback to normal transaction if relayer fails
-              toast('Relayer failed, falling back to normal transaction...', {
-                id: 'tx-silent',
-                icon: '⚠️',
-                duration: 3000,
-              })
-              await sendTransaction({
-                ...TEST_TX,
-                gas
-              })
-            }
+            // Fallback to normal transaction if relayer fails
+            toast('Relayer failed, falling back to normal transaction...', {
+              id: 'tx-silent',
+              icon: '⚠️',
+              duration: 3000,
+            })
+            await sendTransaction({
+              ...TEST_TX,
+              gas
+            })
           }
         } else {
           // Normal transaction - requires wallet approval

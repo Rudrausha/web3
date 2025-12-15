@@ -60,6 +60,17 @@ export const hasValidDelegation = (userAddress: Address, chainId: number): boole
 }
 
 /**
+ * Clear any stored delegation signature (used when disabling silent mode)
+ */
+export const clearDelegation = () => {
+  try {
+    localStorage.removeItem(DELEGATION_STORAGE_KEY)
+  } catch (error) {
+    console.error('Failed to clear delegation:', error)
+  }
+}
+
+/**
  * Create delegation message for signing (ONE TIME)
  * IMPORTANT: Message format must match contract's expected format:
  * keccak256(abi.encodePacked(user, chainId, expiresAt, address(this)))

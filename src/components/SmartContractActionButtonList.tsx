@@ -1,7 +1,15 @@
 import { useAppKitNetwork, useAppKitAccount  } from '@reown/appkit/react'
-import { useReadContract, useWriteContract } from 'wagmi'
+import { useReadContract, useWriteContract, useWalletClient } from 'wagmi'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
+import { Zap } from 'lucide-react'
+import { useSilentTransactionHandler } from './SilentTransactionHandler'
+import { 
+  getBiconomySmartAccountClient, 
+  sendBiconomyTransaction, 
+  encodeContractCallData,
+  BiconomyNotConfiguredError,
+} from '../utils/biconomyClient'
 
 const storageABI = [
 	{
@@ -38,8 +46,15 @@ export const SmartContractActionButtonList = () => {
     const { isConnected } = useAppKitAccount()
     const { chainId } = useAppKitNetwork()
     const { writeContract, isSuccess, isPending } = useWriteContract()
+    const { data: walletClient } = useWalletClient()
     const [readValue, setReadValue] = useState<string | null>(null)
     const [isReading, setIsReading] = useState(false)
+    const [isBiconomySending, setIsBiconomySending] = useState(false)
+    
+    // Reuse existing silent session/signature logic (24h) for "Enable silent transactions"
+    const silentTxHandler = useSilentTransactionHandler({
+      tokenAddress: 'ETH',
+    })
     
     const readContract = useReadContract({
       address: storageSC,
@@ -51,11 +66,11 @@ export const SmartContractActionButtonList = () => {
     })
 
     useEffect(() => {
-      if (isSuccess) {
+      if (isSuccess && !isBiconomySending) {
         console.log("contract write success");
         toast.success('Smart contract write successful!')
       }
-    }, [isSuccess])
+    }, [isSuccess, isBiconomySending])
 
     const handleReadSmartContract = async () => {
       setIsReading(true);
@@ -77,20 +92,66 @@ export const SmartContractActionButtonList = () => {
       }
     }
 
-    const handleWriteSmartContract = () => {
-        try {
-          console.log("Write Sepolia Smart Contract")
-          toast.loading('Writing to smart contract...', { id: 'write-contract' })
-          writeContract({
-            address: storageSC,
-            abi: storageABI,
-            functionName: 'store',
-            args: [123n],
-          })
-        } catch (error) {
-          const errorMsg = error instanceof Error ? error.message : 'Failed to write to contract'
-          toast.error(errorMsg, { id: 'write-contract' })
+    const handleWriteSmartContract = async () => {
+      try {
+        if (!isConnected || chainId !== 11155111) {
+          toast.error('Please connect on Sepolia to write to this contract', { id: 'write-contract' })
+          return
         }
+
+        // If silent mode is approved AND we have a wallet client, try Biconomy first
+        if (silentTxHandler.hasApproval && walletClient) {
+          try {
+            setIsBiconomySending(true)
+            toast.loading('Sending smart transaction via Biconomy...', { id: 'write-contract' })
+
+            const client = await getBiconomySmartAccountClient(walletClient)
+            const data = encodeContractCallData(storageABI, 'store', [123n])
+
+            await sendBiconomyTransaction(client, {
+              to: storageSC,
+              data,
+              value: 0n,
+            })
+
+            toast.success('Smart contract write sent silently via Biconomy!', { id: 'write-contract' })
+            return
+          } catch (error) {
+            console.error('Biconomy smart transaction failed, falling back:', error)
+
+            if (error instanceof BiconomyNotConfiguredError) {
+              toast('Biconomy not configured. Falling back to normal transaction...', {
+                id: 'write-contract',
+                icon: 'ℹ️',
+                duration: 4000,
+              })
+            } else {
+              const errorMsg = error instanceof Error ? error.message : 'Biconomy relayer failed'
+              toast('Falling back to normal transaction (Biconomy error).', {
+                id: 'write-contract',
+                icon: '⚠️',
+                duration: 4000,
+              })
+              console.warn('Biconomy error detail:', errorMsg)
+            }
+          } finally {
+            setIsBiconomySending(false)
+          }
+        }
+
+        // Default / fallback: normal on-chain transaction with wallet popup
+        console.log("Write Sepolia Smart Contract (normal flow)")
+        toast.loading('Writing to smart contract...', { id: 'write-contract' })
+        writeContract({
+          address: storageSC,
+          abi: storageABI,
+          functionName: 'store',
+          args: [123n],
+        })
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : 'Failed to write to contract'
+        toast.error(errorMsg, { id: 'write-contract' })
+      }
     }
 
     if (!isConnected || chainId !== 11155111) {
@@ -131,8 +192,19 @@ export const SmartContractActionButtonList = () => {
         </div>
 
         <div className="action-card">
-          <h3 className="action-card-title">✍️ Write Contract</h3>
-          <p className="action-card-description">Store a value (123) in the smart contract</p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+            <h3 className="action-card-title">✍️ Write Contract</h3>
+            {silentTxHandler.hasApproval && (
+              <span className="status-badge status-connected" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                <Zap size={14} style={{ color: '#22c55e' }} /> Silent
+              </span>
+            )}
+          </div>
+          <p className="action-card-description">
+            {silentTxHandler.hasApproval
+              ? 'Store a value (123) using a Biconomy smart transaction (no wallet popup when configured).'
+              : 'Store a value (123) in the smart contract using a normal wallet transaction.'}
+          </p>
           {isSuccess && (
             <div style={{ 
               marginTop: '1rem', 
@@ -148,10 +220,28 @@ export const SmartContractActionButtonList = () => {
             className="modern-button" 
             style={{ width: '100%', marginTop: '1rem' }} 
             onClick={handleWriteSmartContract}
-            disabled={isPending}
+            disabled={isPending || isBiconomySending}
           >
-            {isPending ? 'Processing...' : 'Write Contract'}
+            {isPending || isBiconomySending
+              ? 'Processing...'
+              : silentTxHandler.hasApproval
+                ? 'Write via Biconomy (Silent)'
+                : 'Write Contract'}
           </button>
+
+          {/* Optional inline control to authorize silent mode if not already enabled */}
+          {!silentTxHandler.hasApproval && (
+            <button
+              className="modern-button modern-button-secondary"
+              style={{ width: '100%', marginTop: '0.75rem' }}
+              onClick={silentTxHandler.requestApproval}
+              disabled={silentTxHandler.isApproving || silentTxHandler.isChecking}
+            >
+              {silentTxHandler.isChecking || silentTxHandler.isApproving
+                ? 'Authorizing Silent Mode...'
+                : 'Enable Silent Transactions'}
+            </button>
+          )}
         </div>
       </div>
     </div>

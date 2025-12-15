@@ -139,6 +139,15 @@ export const hasValidSession = (address: Address, chainId: number): boolean => {
   )
 }
 
+// Clear current session signature (used when disabling silent mode)
+export const clearSessionSignature = () => {
+  try {
+    localStorage.removeItem(SESSION_SIGNATURE_KEY)
+  } catch (error) {
+    console.error('Failed to clear session signature:', error)
+  }
+}
+
 // Create session signature message (EIP-712 style)
 export const createSessionMessage = (address: Address, chainId: number): string => {
   const expiresAt = Date.now() + SESSION_DURATION
