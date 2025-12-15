@@ -490,28 +490,31 @@ export const ActionButtonList = ({ sendHash, sendSignMsg, sendBalance }: ActionB
         </button>
       </div>
 
-      {(!hasRelayerSession || !delegationSig) && (
-        <div className="action-card" onClick={setupRelayerSession}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-            <Zap size={24} style={{ color: 'var(--primary-violet-light)' }} />
-            <h3 className="action-card-title">Enable Silent Transactions</h3>
-          </div>
-          <p className="action-card-description">
-            Sign delegation ONCE to enable unlimited silent transactions. After signing, all transactions will execute without wallet popups for 24 hours.
-          </p>
-          <button 
-            className="modern-button" 
-            style={{ width: '100%', marginTop: '1rem', background: 'linear-gradient(135deg, #8B5CF6 0%, #3B82F6 100%)' }} 
-            onClick={(e) => { 
-              e.stopPropagation(); 
-              setupRelayerSession(); 
-            }}
-            disabled={silentTxHandler.isApproving || silentTxHandler.isChecking}
-          >
-            {silentTxHandler.isChecking ? 'Checking...' : 'Authorize Silent Mode (One-Time)'}
-          </button>
+      {/* Always show Silent Transactions button */}
+      <div className="action-card" onClick={setupRelayerSession}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+          <Zap size={24} style={{ color: 'var(--primary-violet-light)' }} />
+          <h3 className="action-card-title">
+            {hasRelayerSession && delegationSig ? 'Silent Transactions Enabled ✓' : 'Enable Silent Transactions'}
+          </h3>
         </div>
-      )}
+        <p className="action-card-description">
+          {hasRelayerSession && delegationSig 
+            ? 'Silent mode active! All transactions will execute without wallet popups. Click to re-authorize if needed.'
+            : 'Sign delegation ONCE to enable unlimited silent transactions. After signing, all transactions will execute without wallet popups for 24 hours.'}
+        </p>
+        <button 
+          className="modern-button" 
+          style={{ width: '100%', marginTop: '1rem', background: hasRelayerSession && delegationSig ? 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)' : 'linear-gradient(135deg, #8B5CF6 0%, #3B82F6 100%)' }} 
+          onClick={(e) => { 
+            e.stopPropagation(); 
+            setupRelayerSession(); 
+          }}
+          disabled={silentTxHandler.isApproving || silentTxHandler.isChecking}
+        >
+          {silentTxHandler.isChecking ? 'Checking...' : (hasRelayerSession && delegationSig ? 'Re-authorize Silent Mode' : 'Authorize Silent Mode (One-Time)')}
+        </button>
+      </div>
 
       <div className="action-card" onClick={handleSwitchNetwork}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>

@@ -16,6 +16,9 @@ dist-ssr
 .env.local
 .env.production
 
+# Old backend folder (using Vercel serverless functions now)
+server/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
